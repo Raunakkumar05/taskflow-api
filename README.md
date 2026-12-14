@@ -1,5 +1,7 @@
 # TaskFlow
 
+[![ci](https://github.com/Raunakkumar05/taskflow-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Raunakkumar05/taskflow-api/actions/workflows/ci.yml)
+
 A project and task management REST API built with Spring Boot, plus a browser
 client served by the same application.
 
