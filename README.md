@@ -18,16 +18,71 @@ Java 21 · Spring Boot 3.5 · Spring Security 6 · JPA/Hibernate · MySQL 8 / H2
 
 ## Contents
 
+- [Architecture](#architecture)
 - [Domain](#domain)
 - [Running locally](#running-locally)
 - [Configuration](#configuration)
 - [API](#api)
 - [Web client](#web-client)
 - [Tests](#tests)
+- [Build pipeline](#build-pipeline)
 - [Project layout](#project-layout)
 - [Implementation notes](#implementation-notes)
 - [Deployment notes](#deployment-notes)
 - [Roadmap](#roadmap)
+
+---
+
+## Architecture
+
+One Spring Boot process serves both the API and the browser client. A request
+passes through six layers, and there are two distinct exits for failures
+depending on whether the rejection happens before or after the controller.
+
+```mermaid
+flowchart TD
+    Browser["Browser<br/>index.html · app.js"]
+
+    subgraph pipeline["Request pipeline"]
+        Filter["JwtAuthenticationFilter<br/>verify token, load user"]
+        Rules["SecurityConfig<br/>access rules"]
+        Controller["Controller<br/>@Valid, DTO in"]
+        Service["Service<br/>+ ProjectAccess"]
+        Repo["Repository"]
+        ORM["Hibernate"]
+    end
+
+    DB[("H2 dev · MySQL")]
+
+    Browser -->|"Bearer token"| Filter
+    Filter --> Rules
+    Rules -->|"allowed"| Controller
+    Controller --> Service
+    Service --> Repo
+    Repo --> ORM
+    ORM -->|"SQL"| DB
+
+    subgraph failures["Error exits"]
+        Advice["GlobalExceptionHandler<br/>400 · 404 · 405 · 409 · 500"]
+        SecErr["RestSecurityErrorHandler<br/>401 · 403"]
+    end
+
+    Controller -.->|"throws"| Advice
+    Rules -.->|"rejects"| SecErr
+```
+
+The response travels back the same path: Hibernate materialises entities, the
+service maps them to DTOs, and the controller serialises JSON. Nothing outside
+the service layer ever sees an entity.
+
+The split at the bottom is deliberate: anything thrown inside a controller is
+handled by `@RestControllerAdvice`, but a filter rejection never reaches Spring
+MVC, so `RestSecurityErrorHandler` writes that same JSON shape by hand. Without
+it, 401 and 403 would come back as Spring's default HTML error page.
+
+The persistence layer is one interface, `TaskRepository` / `ProjectRepository`,
+backed by Hibernate. Nothing above it knows whether the schema is H2 or MySQL —
+the `dev` and `mysql` profiles only change the datasource.
 
 ---
 
@@ -231,6 +286,34 @@ Static assets are permitted in `SecurityConfig`; the API behind them is not.
 
 Integration tests go through the filter chain and JSON serialisation, not just
 the service layer, so security regressions fail the build.
+
+---
+
+## Build pipeline
+
+`.github/workflows/ci.yml` runs on every push and pull request to `main`:
+
+```mermaid
+flowchart LR
+    Push["push / pull request<br/>to main"] --> Checkout
+
+    subgraph ci["GitHub Actions · ubuntu-latest"]
+        Checkout["actions/checkout@v4"] --> JDK["actions/setup-java@v4<br/>Temurin 21 + Maven cache"]
+        JDK --> Verify["./mvnw -B verify"]
+        Verify --> Tests["22 tests<br/>isolated H2, seeding disabled"]
+        Tests --> Upload["actions/upload-artifact@v4<br/>surefire-reports"]
+    end
+
+    Upload --> Gate{{"green → mergeable"}}
+```
+
+The build runs on JDK 21 even though development happens on a newer JDK, because
+`pom.xml` targets release 21 — that is the shortest way to catch an accidental
+dependency on a newer API.
+
+`verify` rather than `test`, so a broken jar or a bad packaging step fails the
+run too. The container image is **not** built in CI; `docker compose up --build`
+stays a local step.
 
 ---
 
