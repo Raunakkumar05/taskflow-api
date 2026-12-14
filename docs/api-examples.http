@@ -1,0 +1,94 @@
+### TaskFlow API - example requests
+### Works with the IntelliJ / VS Code "HTTP client" (REST Client).
+### Run the app first, then click the ▶ gutter icon next to any request.
+
+@host = http://localhost:8080
+@email = ravi@example.com
+@password = Password@123
+
+### 1. Register (returns a JWT)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Ravi Kumar",
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 2. Login
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Copy the token from the response into this variable
+@token = PASTE_TOKEN_HERE
+
+### 3. My profile
+GET {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### 4. Create a project
+# @name createProject
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Website Redesign",
+  "description": "Marketing site revamp"
+}
+
+@projectId = 1
+
+### 5. List my projects (paginated + searchable)
+GET {{host}}/api/projects?page=0&size=10&sort=createdAt,desc&search=web
+Authorization: Bearer {{token}}
+
+### 6. Add a member (user id 2)
+POST {{host}}/api/projects/{{projectId}}/members/2
+Authorization: Bearer {{token}}
+
+### 7. Create a task
+# @name createTask
+POST {{host}}/api/projects/{{projectId}}/tasks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Design the landing page",
+  "description": "Hero, features, pricing",
+  "priority": "HIGH",
+  "dueDate": "2026-12-31",
+  "assigneeId": 2
+}
+
+### 8. Filter tasks
+GET {{host}}/api/projects/{{projectId}}/tasks?status=TODO&priority=HIGH
+Authorization: Bearer {{token}}
+
+### 9. Move a task forward
+PATCH {{host}}/api/tasks/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "IN_PROGRESS"
+}
+
+### 10. My tasks
+GET {{host}}/api/tasks/mine?status=TODO
+Authorization: Bearer {{token}}
+
+### 11. Project statistics
+GET {{host}}/api/projects/{{projectId}}/tasks/stats
+Authorization: Bearer {{token}}
+
+### 12. Admin only - list users (log in as admin@taskflow.dev / Admin@123)
+GET {{host}}/api/admin/users
+Authorization: Bearer {{adminToken}}
